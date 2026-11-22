@@ -84,6 +84,7 @@ def unit_factor(name: str, qty: float, unit: str | None) -> float:
     per100 = bool(PER100_RE.search(name))
     per100ml = bool(PER100ML_RE.search(name))
     serving = _single_serving_grams(name)
+    serving_ml = _single_serving_ml(name)
 
     if per100:
         if unit in ("个", "袋", "盒", "份"):
@@ -101,7 +102,6 @@ def unit_factor(name: str, qty: float, unit: str | None) -> float:
         raise ValueError(f"{name} 没有单份克数，无法按克换算")
 
     if unit == "ml":
-        serving_ml = _single_serving_ml(name)
         if serving_ml:
             return qty / serving_ml
         raise ValueError(f"{name} 没有单份毫升数，无法按 ml 换算")
@@ -109,9 +109,11 @@ def unit_factor(name: str, qty: float, unit: str | None) -> float:
     if unit in ("个", "袋", "盒", "份"):
         return qty
 
-    # 无单位：小数字当份数，大数字当克数
+    # 无单位：小数字当份数，大数字当克数/毫升数
     if serving and qty > 10:
         return qty / serving
+    if serving_ml and qty > 10:
+        return qty / serving_ml
     return qty
 
 
@@ -188,11 +190,17 @@ def judge(intake: dict, targets: dict) -> tuple[str, str, list[dict]]:
         t = float(targets[k])
         dev = (float(intake[k]) - t) / t
         ok = abs(dev) <= 0.10
+        if dev < -0.10:
+            kind = "low"
+        elif dev > 0.10:
+            kind = "high"
+        else:
+            kind = "ok"
         hits += ok
         checks.append({
             "key": k, "label": label,
             "value": round(float(intake[k]), 1), "target": round(t, 1),
-            "dev": round(dev, 4), "ok": bool(ok),
+            "dev": round(dev, 4), "ok": bool(ok), "kind": kind,
         })
 
     sodium_ok = float(intake["sodium"]) <= float(targets["sodium"])
@@ -200,10 +208,13 @@ def judge(intake: dict, targets: dict) -> tuple[str, str, list[dict]]:
     checks.append({
         "key": "sodium", "label": "钠",
         "value": round(float(intake["sodium"]), 1), "target": float(targets["sodium"]),
-        "dev": None, "ok": bool(sodium_ok),
+        "dev": None, "ok": bool(sodium_ok), "kind": "ok" if sodium_ok else "high",
     })
 
     status = "达标" if hits >= 4 else ("部分达标" if hits == 3 else "未达标")
+    kcal_check = checks[0]
+    if kcal_check["kind"] == "low":
+        status = f"{status}（热量偏少）"
     return status, f"{hits}/5", checks
 
 

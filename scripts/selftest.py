@@ -80,6 +80,17 @@ def main() -> int:
     food = json.loads((ROOT / "examples/food-db-sample.json").read_text(encoding="utf-8"))
     ml = calc.calc_items(calc.parse_code_string("2*200ml"), food)
     check(abs(ml["kcal"] - 132) < 1, f"2*200ml 按 1 盒折算（实际 {ml['kcal']}）")
+    m200 = calc.calc_items(calc.parse_code_string("2*200"), food)
+    check(abs(m200["kcal"] - 132) < 1, f"2*200 无单位也按 1 盒（实际 {m200['kcal']}）")
+
+    # 热量偏少：O 列带尾巴
+    targets = {"kcal": 2050, "protein": 140, "fat": 70, "carbs": 225, "sodium": 2300}
+    profile = {"sex": "male", "height_cm": 175, "age": 24}
+    meals = {"breakfast": {"kcal": 1800, "protein": 140, "fat": 70, "carbs": 225, "sodium": 2000},
+             "lunch": {}, "dinner": {}, "post_workout": {}}
+    low = calc.build_record("2026.11.23", 77.4, meals, {}, targets, profile)
+    check(low["status"] == "达标（热量偏少）", f"热量偏低时 O = {low['status']}")
+    check(next(c for c in low["checks"] if c["key"] == "kcal")["kind"] == "low", "热量 check.kind=low")
 
     # 缺体重
     day = json.loads((ROOT / "examples/day-sample.json").read_text(encoding="utf-8"))

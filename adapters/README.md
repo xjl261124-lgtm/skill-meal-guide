@@ -14,9 +14,9 @@
   "row": null,
   "status": "达标",
   "checks": [
-    { "key": "kcal", "label": "热量", "value": 2124.0, "target": 2085, "dev": 0.0187, "ok": true },
-    { "key": "protein", "label": "蛋白", "value": 143.6, "target": 140, "dev": 0.0257, "ok": true },
-    { "key": "sodium", "label": "钠", "value": 1810.8, "target": 2300, "dev": null, "ok": true }
+    { "key": "kcal", "label": "热量", "value": 2124.0, "target": 2085, "dev": 0.0187, "ok": true, "kind": "ok" },
+    { "key": "protein", "label": "蛋白", "value": 143.6, "target": 140, "dev": 0.0257, "ok": true, "kind": "ok" },
+    { "key": "sodium", "label": "钠", "value": 1810.8, "target": 2300, "dev": null, "ok": true, "kind": "ok" }
   ],
   "cells": {
     "A": "2026.11.22",
@@ -64,7 +64,7 @@
   "row": 23,
   "readback": { "A": "2026.11.22", "J": 2693, "K": 569, "O": "达标" },
   "checks": [
-    { "key": "kcal", "label": "热量", "value": 2124.0, "target": 2085, "dev": 0.0187, "ok": true }
+    { "key": "kcal", "label": "热量", "value": 2124.0, "target": 2085, "dev": 0.0187, "ok": true, "kind": "ok" }
   ]
 }
 ```
