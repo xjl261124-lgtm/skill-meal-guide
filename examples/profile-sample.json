@@ -1,0 +1,15 @@
+{
+  "name": "陈默",
+  "sex": "male",
+  "age": 24,
+  "height_cm": 175,
+  "weight_kg": 78,
+  "target_weight_kg": 70,
+  "target_date": "2027-06-30",
+  "activity": "light",
+  "run_km_per_week": 15,
+  "strength_per_week": 3,
+  "constraints": ["食堂", "宿舍不能做饭"],
+  "weigh_in": "morning",
+  "note": "合成示例，非真实用户数据"
+}

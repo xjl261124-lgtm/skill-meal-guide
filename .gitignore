@@ -1,0 +1,14 @@
+# 本地数据与个人工作簿，不入库
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+.bak/
+backup/
+# 示例工作簿例外（由 build_workbook.py 生成）
+!examples/workbook-sample.xlsx

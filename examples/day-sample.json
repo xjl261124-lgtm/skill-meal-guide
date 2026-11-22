@@ -1,0 +1,16 @@
+{
+  "date": "2026.11.22",
+  "weight": 77.4,
+  "meals": {
+    "breakfast": {"codes": "1*70g+2+3*2"},
+    "lunch": {"codes": "13*150g+7+8+12*200g+15"},
+    "dinner": {"codes": "9*2+11*250g+12*100g+6*40g"},
+    "post_workout": {"codes": "14"}
+  },
+  "exercise": {
+    "run_km": 5.0,
+    "strength_min": 45,
+    "strength": "有",
+    "steps": 8000
+  }
+}

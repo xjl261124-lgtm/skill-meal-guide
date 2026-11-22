@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""自检：在临时目录建表、结算、写入，跑一遍验收清单。
+
+    python scripts/selftest.py
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import openpyxl
+
+ROOT = Path(__file__).resolve().parent.parent
+PY = sys.executable
+checks: list[tuple[bool, str]] = []
+
+
+def check(ok: bool, msg: str):
+    checks.append((bool(ok), msg))
+    print(("PASS  " if ok else "FAIL  ") + msg)
+
+
+def run(args, cwd=ROOT, allow_fail=False):
+    r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    if r.returncode != 0 and not allow_fail:
+        print(r.stdout)
+        print(r.stderr)
+        raise SystemExit(f"命令失败：{' '.join(map(str, args))}")
+    return r.stdout
+
+
+def main() -> int:
+    tmp = Path(tempfile.mkdtemp(prefix="meal-guide-selftest-"))
+    book = tmp / "sample.xlsx"
+
+    run([PY, "scripts/build_workbook.py", "--out", str(book),
+         "--profile", "examples/profile-sample.json",
+         "--food-db", "examples/food-db-sample.json"])
+
+    wb = openpyxl.load_workbook(book)
+    check(wb.sheetnames == ["每日总结", "食品数据库", "膳食指南", "目标参数"], "四表齐全")
+
+    ws = wb["每日总结"]
+    check("日期" in str(ws["A2"].value) and "评价" in str(ws["P2"].value), "每日总结表头")
+    check(str(ws["J3"].value).startswith("=IF(") and str(ws["K3"].value).startswith("=IF("), "J/K 是公式")
+
+    db = wb["食品数据库"]
+    check(db["A2"].value == "编号" and db["G2"].value == "钠(mg)", "食品数据库表头")
+    check(db["B3"].value is not None, "示例食品已写入")
+
+    guide = wb["膳食指南"]
+    sections = [v for v in (guide.cell(row=r, column=1).value for r in range(1, guide.max_row + 1))
+                if v and str(v)[0] in "一二三四五六七八九十" and "、" in str(v)]
+    check(len(sections) == 11, f"指南 11 节（实际 {len(sections)}）")
+
+    targets = wb["目标参数"]
+    blocks = [v for v in (targets.cell(row=r, column=1).value for r in range(1, targets.max_row + 1))
+              if v and "★" in str(v)]
+    check(len(blocks) == 6, f"目标参数 6 块（实际 {len(blocks)}）")
+
+    out = tmp / "out"
+    run([PY, "scripts/settle.py", "--workbook", str(book),
+         "--input", "examples/day-sample.json", "--out", str(out)])
+    row = json.loads((out / "row.json").read_text(encoding="utf-8"))
+    check(abs(row["cells"]["C"] - 2124.0) < 1, f"热量结算 = {row['cells']['C']}")
+    check(row["cells"]["O"] == "达标", f"判定 = {row['cells']['O']}")
+    check("J" in row.get("formulas", {}), "payload 带 J/K 公式")
+
+    # 缺体重
+    day = json.loads((ROOT / "examples/day-sample.json").read_text(encoding="utf-8"))
+    day["weight"] = None
+    (tmp / "day-noweight.json").write_text(json.dumps(day, ensure_ascii=False), encoding="utf-8")
+    out2 = tmp / "out2"
+    run([PY, "scripts/settle.py", "--workbook", str(book),
+         "--input", str(tmp / "day-noweight.json"), "--out", str(out2)])
+    row2 = json.loads((out2 / "row.json").read_text(encoding="utf-8"))
+    check("H" not in row2["cells"] and row2["cells"]["O"] == "数据不全", "缺体重时 H/I 留空")
+    check("formulas" not in row2, "缺体重时不写 J/K")
+
+    # 写入副本
+    copy = tmp / "write-test.xlsx"
+    shutil.copy(book, copy)
+    payload = json.loads((out / "row.json").read_text(encoding="utf-8"))
+    payload["workbook"] = str(copy)
+    pfile = tmp / "payload.json"
+    pfile.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    r1 = json.loads(run([PY, "adapters/xlsx_openpyxl.py", "--payload", str(pfile)]))
+    check(r1.get("ok") and r1.get("row") == 3, f"首次写入 R{r1.get('row')}")
+    r2 = json.loads(run([PY, "adapters/xlsx_openpyxl.py", "--payload", str(pfile)]))
+    check(r2.get("ok") and r2.get("mode") == "update", "同日重复写入走 update")
+
+    # 锁文件
+    lock = copy.with_name("~$" + copy.name)
+    lock.write_bytes(b"")
+    r3 = json.loads(run([PY, "adapters/xlsx_openpyxl.py", "--payload", str(pfile)], allow_fail=True))
+    check(r3.get("ok") is False and r3.get("reason") == "locked", "锁文件返回 locked")
+    lock.unlink()
+
+    failed = [c for c in checks if not c[0]]
+    print(f"\n{len(checks) - len(failed)}/{len(checks)} 通过；临时目录：{tmp}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
