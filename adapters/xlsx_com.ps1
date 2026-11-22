@@ -136,7 +136,15 @@ if ($readback.A.Trim() -ne ([string]$cells.A).Trim()) {
     exit 4
 }
 
+if ($payload.status -and $readback.O.Trim() -ne ([string]$payload.status).Trim()) {
+    $o = [ordered]@{ ok = $false; adapter = 'com'; reason = 'verify_failed'; message = "O 列回读为 $($readback.O)，payload 是 $($payload.status)"; row = $target; readback = $readback; fallback = 'tsv' }
+    Write-Output ($o | ConvertTo-Json -Compress)
+    if ($owned) { $wb.Close($false); $xl.Quit() }
+    exit 4
+}
+
 $out = [ordered]@{ ok = $true; adapter = 'com'; row = $target; mode = $actualMode; readback = $readback }
+if ($payload.checks) { $out['checks'] = $payload.checks }
 Write-Output ($out | ConvertTo-Json -Compress)
 
 if ($owned) { $wb.Close($true); $xl.Quit() }

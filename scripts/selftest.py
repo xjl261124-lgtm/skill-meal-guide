@@ -17,6 +17,9 @@ import openpyxl
 
 ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
+sys.path.insert(0, str(ROOT / "scripts"))
+import calc  # noqa: E402
+
 checks: list[tuple[bool, str]] = []
 
 
@@ -48,6 +51,7 @@ def main() -> int:
     ws = wb["每日总结"]
     check("日期" in str(ws["A2"].value) and "评价" in str(ws["P2"].value), "每日总结表头")
     check(str(ws["J3"].value).startswith("=IF(") and str(ws["K3"].value).startswith("=IF("), "J/K 是公式")
+    check("OR(" in str(ws["J3"].value) and "OR(" in str(ws["K3"].value), "J/K 带 OR 空值保护")
 
     db = wb["食品数据库"]
     check(db["A2"].value == "编号" and db["G2"].value == "钠(mg)", "食品数据库表头")
@@ -70,6 +74,12 @@ def main() -> int:
     check(abs(row["cells"]["C"] - 2124.0) < 1, f"热量结算 = {row['cells']['C']}")
     check(row["cells"]["O"] == "达标", f"判定 = {row['cells']['O']}")
     check("J" in row.get("formulas", {}), "payload 带 J/K 公式")
+    check(len(row.get("checks", [])) == 5, "payload 带五项判定明细")
+
+    # ml 不能被当成份数
+    food = json.loads((ROOT / "examples/food-db-sample.json").read_text(encoding="utf-8"))
+    ml = calc.calc_items(calc.parse_code_string("2*200ml"), food)
+    check(abs(ml["kcal"] - 132) < 1, f"2*200ml 按 1 盒折算（实际 {ml['kcal']}）")
 
     # 缺体重
     day = json.loads((ROOT / "examples/day-sample.json").read_text(encoding="utf-8"))
@@ -80,7 +90,7 @@ def main() -> int:
          "--input", str(tmp / "day-noweight.json"), "--out", str(out2)])
     row2 = json.loads((out2 / "row.json").read_text(encoding="utf-8"))
     check("H" not in row2["cells"] and row2["cells"]["O"] == "数据不全", "缺体重时 H/I 留空")
-    check("formulas" not in row2, "缺体重时不写 J/K")
+    check("formulas" in row2 and "OR(" in row2["formulas"]["J"], "缺体重时仍写 J/K，靠 OR 返回空")
 
     # 写入副本
     copy = tmp / "write-test.xlsx"

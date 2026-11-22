@@ -68,6 +68,23 @@
       "maxLength": 600,
       "description": "P 列评价：判定、偏差、消耗与缺口、运动、次日提示"
     },
+    "checks": {
+      "type": "array",
+      "description": "五项判定明细；adapter 原样回传，用于复核 O 列",
+      "items": {
+        "type": "object",
+        "required": ["key", "label", "value", "target", "ok"],
+        "properties": {
+          "key": { "enum": ["kcal", "protein", "fat", "carbs", "sodium"] },
+          "label": { "type": "string" },
+          "value": { "type": "number" },
+          "target": { "type": "number" },
+          "dev": { "type": ["number", "null"] },
+          "ok": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
     "meals": {
       "type": "object",
       "properties": {

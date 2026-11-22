@@ -13,5 +13,5 @@
   {"code": 12, "name": "紫薯 每100g", "kcal": 85, "protein": 1.4, "fat": 0, "carbs": 19.6, "sodium": 18},
   {"code": 13, "name": "卤鸭腿 150g/每个", "kcal": 188, "protein": 32.5, "fat": 5, "carbs": 2.8, "sodium": 551},
   {"code": 14, "name": "乳清蛋白粉 30g/每勺", "kcal": 113, "protein": 25.5, "fat": 0.9, "carbs": 0.5, "sodium": 30},
-  {"code": 15, "name": "食堂炒菜 200g", "kcal": 300, "protein": 8, "fat": 22, "carbs": 10, "sodium": 600}
+  {"code": 15, "name": "食堂荤菜 200g", "kcal": 300, "protein": 8, "fat": 22, "carbs": 10, "sodium": 600}
 ]

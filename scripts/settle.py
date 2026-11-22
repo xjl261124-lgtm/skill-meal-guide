@@ -46,17 +46,27 @@ def read_targets(ws) -> dict:
         v = ws.cell(row=r, column=2).value
         if v is None:
             continue
-        for key, name in (("kcal", "热量"), ("protein", "蛋白质"), ("fat", "脂肪"),
+
+        if "目标缺口" in k and "deficit_min" not in found:
+            nums = re.findall(r"\d+(?:\.\d+)?", str(v))
+            if len(nums) >= 2:
+                found["deficit_min"] = float(nums[0])
+                found["deficit_max"] = float(nums[1])
+            elif len(nums) == 1:
+                found["deficit_min"] = found["deficit_max"] = float(nums[0])
+
+        for key, name in (("kcal", "热量"), ("protein", "蛋白"), ("fat", "脂肪"),
                           ("carbs", "碳水"), ("sodium", "钠")):
             if key in found:
                 continue
-            if k == name or k.startswith(name):
+            if name in k and not (name == "脂肪" and "饱和" in k):
                 if isinstance(v, (int, float)):
                     found[key] = float(v)
                 else:
                     m = re.search(r"[\d.]+", str(v))
                     if m:
                         found[key] = float(m.group())
+
     missing = [k for k in ("kcal", "protein", "fat", "carbs", "sodium") if k not in found]
     if missing:
         raise SystemExit(f"目标参数缺：{missing}")
@@ -68,16 +78,38 @@ def read_profile(ws, override: dict | None = None) -> dict:
     for r in range(1, ws.max_row + 1):
         k = str(ws.cell(row=r, column=1).value or "").strip()
         v = ws.cell(row=r, column=2).value
-        if k.startswith("性别") and "age" not in p:
+        if v is None:
+            continue
+
+        if "性别" in k and "年龄" in k:
+            if "age" not in p:
+                m = re.search(r"(\d+)", str(v))
+                if m:
+                    p["age"] = int(m.group(1))
+            if "sex" not in p:
+                p["sex"] = "male" if "男" in str(v) else "female"
+        elif k.startswith("年龄") and "age" not in p:
             m = re.search(r"(\d+)", str(v))
             if m:
                 p["age"] = int(m.group(1))
-            p.setdefault("sex", "male" if "男" in str(v) else "female")
-        elif k == "身高" and "height_cm" not in p:
-            p["height_cm"] = float(v)
+        elif k.startswith("性别") and "sex" not in p:
+            p["sex"] = "male" if "男" in str(v) else "female"
+        elif k.startswith("身高") and "height_cm" not in p:
+            m = re.search(r"[\d.]+", str(v))
+            if m:
+                p["height_cm"] = float(m.group())
+
     if "age" not in p or "height_cm" not in p:
         raise SystemExit("目标参数里找不到性别/年龄/身高，请用 --profile 传入")
     return p
+
+
+def find_existing_row(ws, date: str) -> int | None:
+    for r in range(3, ws.max_row + 1):
+        v = ws.cell(row=r, column=1).value
+        if v is not None and str(v).strip() == str(date).strip():
+            return r
+    return None
 
 
 def meal_totals(meals: dict, db: list[dict]) -> dict[str, dict]:
@@ -121,6 +153,10 @@ def main() -> int:
         profile=profile,
     )
     payload = calc.to_payload(record, str(Path(args.workbook).resolve()))
+    existing = find_existing_row(wb["每日总结"], day["date"])
+    if existing:
+        payload["mode"] = "update"
+        payload["row"] = existing
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

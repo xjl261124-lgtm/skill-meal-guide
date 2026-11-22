@@ -12,25 +12,31 @@
   "sheet": "每日总结",
   "mode": "append",
   "row": null,
+  "status": "达标",
+  "checks": [
+    { "key": "kcal", "label": "热量", "value": 2124.0, "target": 2085, "dev": 0.0187, "ok": true },
+    { "key": "protein", "label": "蛋白", "value": 143.6, "target": 140, "dev": 0.0257, "ok": true },
+    { "key": "sodium", "label": "钠", "value": 1810.8, "target": 2300, "dev": null, "ok": true }
+  ],
   "cells": {
     "A": "2026.11.22",
-    "B": 67.4,
-    "C": 2013.3,
-    "D": 102.3,
-    "E": 57.0,
-    "F": 270.3,
-    "G": 1875,
-    "H": 1992,
-    "I": 694,
-    "L": 7.32,
+    "B": 77.4,
+    "C": 2124.0,
+    "D": 143.6,
+    "E": 67.1,
+    "F": 221.2,
+    "G": 1810.8,
+    "H": 2103,
+    "I": 590,
+    "L": 5.0,
     "M": "有",
-    "N": 12559,
+    "N": 8000,
     "O": "达标",
-    "P": "5/5 达标；蛋白差 27.7，练后补 1 勺粉"
+    "P": "5/5 达标；K=2693，缺口 569"
   },
   "formulas": {
-    "J": "=IF($A{row}=\"\",\"\",H{row}+I{row})",
-    "K": "=IF($A{row}=\"\",\"\",J{row}-C{row})"
+    "J": "=IF(OR($A{row}=\"\",$H{row}=\"\"),\"\",H{row}+I{row})",
+    "K": "=IF(OR($A{row}=\"\",$J{row}=\"\"),\"\",J{row}-C{row})"
   },
   "format": {
     "rowHeight": 120,
@@ -44,6 +50,8 @@
 - `mode`：`append`（找第一个空行）或 `update`（按 `row` 或 A 列日期定位）
 - `formulas` 里的 `{row}` 会被替换成实际行号
 - `format` 全部可选
+- `status` 用于写完断言 O 列：回读不一致返回 `verify_failed`
+- `checks` 是五项判定明细，adapter 原样回传，便于复核「4/5 被写成部分达标」这类错
 
 ### 返回
 
@@ -54,7 +62,10 @@
   "ok": true,
   "adapter": "openpyxl",
   "row": 23,
-  "readback": { "A": "2026.11.22", "J": 2686, "K": 672.7, "O": "达标" }
+  "readback": { "A": "2026.11.22", "J": 2693, "K": 569, "O": "达标" },
+  "checks": [
+    { "key": "kcal", "label": "热量", "value": 2124.0, "target": 2085, "dev": 0.0187, "ok": true }
+  ]
 }
 ```
 

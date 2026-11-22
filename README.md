@@ -1,5 +1,7 @@
 # 每日膳食结算 skill（skill-meal-guide）
 
+> 仓库：<https://gitee.com/Xjl-Fn/skill-meal-guide>
+
 一套**平台无关**的膳食记录与减脂目标管理规范：把「今天吃了什么、体重多少、练了什么」结算成一行可追溯的数字，写进一张四表工作簿，并给出下一步建议。
 
 仓库里既有给人和 AI 读的流程规范，也有一份可直接运行的 Python 参考实现。任何支持读文件、跑脚本的 AI 工具都能按 `SPEC.md` 执行；以后换 iOS、微信小程序、APK，只需要重写存储层，结算规则不变。
@@ -45,6 +47,7 @@ python scripts/build_workbook.py --out "我的膳食记录.xlsx" \
 # 2. 每天结算（输入一份日报 JSON，产出标准行，不直接写表）
 python scripts/settle.py --workbook "我的膳食记录.xlsx" \
   --input examples/day-sample.json
+# 产出：out/row.json（写入用）、out/record.json（完整记录）、out/day.md（六行表）
 
 # 3. 写表（三种 adapter 任选）
 python adapters/xlsx_openpyxl.py --payload out/row.json
@@ -154,7 +157,7 @@ skill-meal-guide/
 
 ## 隐私与免责
 
-- 仓库内所有示例均为合成人设，不含任何真实用户的体重、饮食或健康数据。
+- 示例人设与日志为合成；`food-db-sample.json` 脱敏自真实使用场景，只保留常见食物的量级，不含品牌、个人数据或可识别信息。
 - 工作簿属于个人健康数据，默认只存本地；是否上云由使用者自己决定。
 - 本工具提供的是营养估算与行为记录，不构成医疗建议。有慢性病、进食障碍、孕期等情况，请先咨询医生或注册营养师。
 

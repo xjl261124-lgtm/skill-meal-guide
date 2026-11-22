@@ -155,13 +155,24 @@ def main() -> int:
         print(json.dumps({**fail("verify_failed", "回读日期不一致"), "row": row, "readback": readback}, ensure_ascii=False))
         return 4
 
-    print(json.dumps({
+    expected_status = payload.get("status")
+    if expected_status and str(readback["O"]).strip() != str(expected_status).strip():
+        print(json.dumps({
+            **fail("verify_failed", f"O 列回读为「{readback['O']}」，payload 是「{expected_status}」"),
+            "row": row, "readback": readback,
+        }, ensure_ascii=False))
+        return 4
+
+    out = {
         "ok": True,
         "adapter": "openpyxl",
         "row": row,
         "mode": actual_mode,
         "readback": readback,
-    }, ensure_ascii=False, default=str))
+    }
+    if payload.get("checks") is not None:
+        out["checks"] = payload["checks"]
+    print(json.dumps(out, ensure_ascii=False, default=str))
     return 0
 
 

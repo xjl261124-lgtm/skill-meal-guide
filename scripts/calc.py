@@ -32,7 +32,9 @@ class Item:
 
 CODE_RE = re.compile(r"^\s*(\d+)\s*(?:[*x×]\s*([\d.]+)\s*(g|ml|个|袋|盒|份)?)?\s*$", re.I)
 PER100_RE = re.compile(r"每\s*100\s*g", re.I)
+PER100ML_RE = re.compile(r"每\s*100\s*ml", re.I)
 GRAM_RE = re.compile(r"(\d+(?:\.\d+)?)\s*g", re.I)
+ML_RE = re.compile(r"(\d+(?:\.\d+)?)\s*ml", re.I)
 
 
 def parse_code_string(s: str) -> list[Item]:
@@ -58,7 +60,7 @@ def _norm(s: str) -> str:
 
 
 def _single_serving_grams(name: str) -> float | None:
-    """从名称里解析单份克数：`35g`、`150g每个`、`200ml/每盒`。"""
+    """从名称里解析单份克数：`35g`、`150g每个`。"""
     if PER100_RE.search(name):
         return 100.0
     m = GRAM_RE.search(name)
@@ -67,12 +69,28 @@ def _single_serving_grams(name: str) -> float | None:
     return None
 
 
+def _single_serving_ml(name: str) -> float | None:
+    """从名称里解析单份毫升数：`200ml/每盒`、`250ml`。"""
+    if PER100ML_RE.search(name):
+        return 100.0
+    m = ML_RE.search(name)
+    if m:
+        return float(m.group(1))
+    return None
+
+
 def unit_factor(name: str, qty: float, unit: str | None) -> float:
     """把用户给的数量换算成「份数」。"""
     per100 = bool(PER100_RE.search(name))
+    per100ml = bool(PER100ML_RE.search(name))
     serving = _single_serving_grams(name)
 
     if per100:
+        if unit in ("个", "袋", "盒", "份"):
+            return qty
+        return qty / 100.0
+
+    if per100ml:
         if unit in ("个", "袋", "盒", "份"):
             return qty
         return qty / 100.0
@@ -82,7 +100,13 @@ def unit_factor(name: str, qty: float, unit: str | None) -> float:
             return qty / serving
         raise ValueError(f"{name} 没有单份克数，无法按克换算")
 
-    if unit in ("个", "袋", "盒", "份", "ml"):
+    if unit == "ml":
+        serving_ml = _single_serving_ml(name)
+        if serving_ml:
+            return qty / serving_ml
+        raise ValueError(f"{name} 没有单份毫升数，无法按 ml 换算")
+
+    if unit in ("个", "袋", "盒", "份"):
         return qty
 
     # 无单位：小数字当份数，大数字当克数
@@ -157,21 +181,30 @@ def exercise_kcal(
     return round(kcal, 1)
 
 
-def judge(intake: dict, targets: dict) -> tuple[str, str, list[str]]:
+def judge(intake: dict, targets: dict) -> tuple[str, str, list[dict]]:
     keys = [("kcal", "热量"), ("protein", "蛋白"), ("fat", "脂肪"), ("carbs", "碳水")]
-    hits, misses = 0, []
+    hits, checks = 0, []
     for k, label in keys:
         t = float(targets[k])
         dev = (float(intake[k]) - t) / t
         ok = abs(dev) <= 0.10
         hits += ok
-        misses.append(f"{label}{intake[k]:.0f}({dev:+.1%})" + ("" if ok else " 未达"))
+        checks.append({
+            "key": k, "label": label,
+            "value": round(float(intake[k]), 1), "target": round(t, 1),
+            "dev": round(dev, 4), "ok": bool(ok),
+        })
 
     sodium_ok = float(intake["sodium"]) <= float(targets["sodium"])
     hits += sodium_ok
-    miss_text = "、".join(misses) + ("" if sodium_ok else f"、钠{intake['sodium']:.0f} 超")
+    checks.append({
+        "key": "sodium", "label": "钠",
+        "value": round(float(intake["sodium"]), 1), "target": float(targets["sodium"]),
+        "dev": None, "ok": bool(sodium_ok),
+    })
+
     status = "达标" if hits >= 4 else ("部分达标" if hits == 3 else "未达标")
-    return status, f"{hits}/5", [miss_text]
+    return status, f"{hits}/5", checks
 
 
 def build_record(
@@ -185,7 +218,7 @@ def build_record(
     intake = {k: round(sum(float(m.get(k, 0)) for m in meals.values()), 1)
               for k in ("kcal", "protein", "fat", "carbs", "sodium")}
 
-    status, score, _ = judge(intake, targets)
+    status, score, checks = judge(intake, targets)
 
     burn = None
     if weight:
@@ -206,7 +239,7 @@ def build_record(
     else:
         status = "数据不全"
 
-    note = build_note(intake, targets, burn, exercise, status, score)
+    note = build_note(intake, targets, burn, exercise, status, score, checks)
     return {
         "date": date,
         "weight": weight,
@@ -220,18 +253,23 @@ def build_record(
         },
         "status": status,
         "score": score,
+        "checks": checks,
         "note": note,
         "meals": meals,
     }
 
 
-def build_note(intake, targets, burn, exercise, status, score) -> str:
+def build_note(intake, targets, burn, exercise, status, score, checks=None) -> str:
     if burn:
         parts = [f"{score} {status}"]
     else:
         parts = ["体重未报，消耗未算", f"营养 {score}"]
     for k, label in (("kcal", "热量"), ("protein", "蛋白"), ("fat", "脂肪"), ("carbs", "碳水")):
         parts.append(f"{label}{intake[k]:.0f}")
+    if checks:
+        kcal = next((c for c in checks if c["key"] == "kcal"), None)
+        if kcal and kcal["dev"] is not None and kcal["dev"] < -0.10:
+            parts.append(f"热量偏少({kcal['dev']:+.0%})")
     parts.append(f"钠{intake['sodium']:.0f}")
     if burn:
         parts.append(f"K={burn['total']}，缺口{burn['deficit']:.0f}")
@@ -257,7 +295,23 @@ def render_six_rows(record: dict, targets: dict) -> str:
     lines.append(f"| 差 | {i['kcal']-targets['kcal']:+.0f} | {i['protein']-targets['protein']:+.1f} | "
                  f"{i['fat']-targets['fat']:+.1f} | {i['carbs']-targets['carbs']:+.1f} | "
                  f"{'剩' if i['sodium']<=targets['sodium'] else '超'} {abs(i['sodium']-targets['sodium']):.0f} |")
-    return "\n".join(lines)
+    text = "\n".join(lines)
+
+    if record.get("burn"):
+        d = record["burn"]["deficit"]
+        lo, hi = targets.get("deficit_min"), targets.get("deficit_max")
+        if lo is not None:
+            if d < lo:
+                tag = "偏低"
+            elif hi is not None and d > hi:
+                tag = "偏高"
+            else:
+                tag = "合理"
+            rng = f"{lo:.0f}" if hi is None or hi == lo else f"{lo:.0f}–{hi:.0f}"
+            text += f"\n\n缺口 {d:.0f}（目标 {rng}，{tag}）"
+        else:
+            text += f"\n\n缺口 {d:.0f}"
+    return text
 
 
 def to_payload(record: dict, workbook: str, sheet: str = "每日总结") -> dict:
@@ -283,7 +337,12 @@ def to_payload(record: dict, workbook: str, sheet: str = "每日总结") -> dict
         "workbook": workbook,
         "sheet": sheet,
         "mode": "append",
+        "status": record["status"],
         "cells": cells,
+        "formulas": {
+            "J": '=IF(OR($A{row}="",$H{row}=""),"",H{row}+I{row})',
+            "K": '=IF(OR($A{row}="",$J{row}=""),"",J{row}-C{row})',
+        },
         "format": {
             "rowHeight": 120,
             "wrap": ["P"],
@@ -291,11 +350,8 @@ def to_payload(record: dict, workbook: str, sheet: str = "每日总结") -> dict
             "numberFormat": {"A": "@", "B": "0.00"},
         },
     }
-    if record.get("burn"):
-        payload["formulas"] = {
-            "J": '=IF($A{row}="","",H{row}+I{row})',
-            "K": '=IF($A{row}="","",J{row}-C{row})',
-        }
+    if record.get("checks") is not None:
+        payload["checks"] = record["checks"]
     return payload
 
 

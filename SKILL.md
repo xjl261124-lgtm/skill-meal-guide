@@ -1,5 +1,5 @@
 ---
-name: meal-guide
+name: skill-meal-guide
 description: 每日膳食结算与减脂目标管理。用于创建四表膳食工作簿、按用户身体数据规划目标参数、生成膳食指南，以及把每天的饮食/体重/运动结算成一行写入表格。当用户提到膳食指南、减脂记录、每日总结、食品数据库、热量缺口、体重记录、meal log、calorie deficit 时使用。
 ---
 

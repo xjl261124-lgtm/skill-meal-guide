@@ -143,8 +143,8 @@ def build_daily(ws, t: dict | None):
         ws[f"A{r}"].number_format = "@"
         ws[f"A{r}"].font = Font(name=FONT, size=11, bold=True)
         ws[f"B{r}"].number_format = "0.00"
-        ws[f"J{r}"] = f'=IF($A{r}="","",H{r}+I{r})'
-        ws[f"K{r}"] = f'=IF($A{r}="","",J{r}-C{r})'
+        ws[f"J{r}"] = f'=IF(OR($A{r}="",$H{r}=""),"",H{r}+I{r})'
+        ws[f"K{r}"] = f'=IF(OR($A{r}="",$J{r}=""),"",J{r}-C{r})'
         ws.row_dimensions[r].height = 78
     ws.freeze_panes = "A3"
     set_widths(ws, {"A": 15.4, "B": 9.5, "C": 11.8, "D": 10.7, "E": 10.7, "F": 10.7,
@@ -233,7 +233,7 @@ def build_targets(ws, t: dict | None, p: dict | None):
                 ("运动消耗 J", "跑步+力量+步数", "kcal", "跑步 1.0×体重×km；力量 3.5×体重×h；步数 30/千步（无跑步时）"),
                 ("总消耗 K", "I+J", "kcal", "每日重算，不写死"),
                 ("参考 TDEE", t["tdee"], "kcal", "BMR×1.2 + 日均运动"),
-                ("目标缺口", t["deficit"], "kcal", f"周降约 {t['weekly_loss']}kg"),
+                ("目标缺口", f"{t['deficit']}–{t['deficit']+50}", "kcal", f"周降约 {t['weekly_loss']}kg"),
             ]),
             ("★ 三、身体与减脂基础", [
                 ("项目", "数值", "单位", "说明"),
