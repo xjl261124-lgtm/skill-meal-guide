@@ -17,6 +17,9 @@ import os
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import format_spec  # noqa: E402
+
 try:
     import openpyxl
     from openpyxl.styles import Alignment, Font
@@ -125,6 +128,18 @@ def main() -> int:
 
     for col, formula in (payload.get("formulas") or {}).items():
         ws[f"{col}{row}"] = formula.replace("{row}", str(row))
+
+    # 列样式：唯一来源 rules/format.md §1，不要在这里临时改
+    for col, (code, bold) in format_spec.COLUMN_STYLES.items():
+        cell = ws[f"{col}{row}"]
+        cell.number_format = code
+        cell.font = Font(name=format_spec.FONT_NAME, size=format_spec.FONT_SIZE, bold=bold)
+        cell.alignment = Alignment(
+            wrap_text=col in format_spec.WRAP_COLUMNS,
+            vertical="center",
+            horizontal="left" if col == "P" else "center",
+        )
+    ws.row_dimensions[row].height = format_spec.ROW_HEIGHT
 
     fmt = payload.get("format") or {}
     if fmt.get("rowHeight"):

@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 sys.path.insert(0, str(ROOT / "scripts"))
 import calc  # noqa: E402
+import format_spec  # noqa: E402
 
 checks: list[tuple[bool, str]] = []
 
@@ -91,6 +92,28 @@ def main() -> int:
     low = calc.build_record("2026.11.23", 77.4, meals, {}, targets, profile)
     check(low["status"] == "达标（热量偏少）", f"热量偏低时 O = {low['status']}")
     check(next(c for c in low["checks"] if c["key"] == "kcal")["kind"] == "low", "热量 check.kind=low")
+
+    # P 列模板（rules/format.md §2）
+    note = calc.build_note(
+        {"kcal": 2204.9, "protein": 112.8, "fat": 56.8, "carbs": 308.8, "sodium": 1473},
+        {"kcal": 2050, "protein": 130, "fat": 58, "carbs": 250, "sodium": 2300},
+        {"total": 2049, "deficit": -155.9},
+        {"steps": 5129}, "部分达标", "3/5",
+    )
+    check(format_spec.note_match(note), f"P 列模板：{note[:24]}…")
+    check("缺口-156" in note and "钠1473(剩827)" in note, "P 列缺口带符号、钠带剩/超")
+
+    note4 = calc.build_note(
+        {"kcal": 2178.0, "protein": 127.1, "fat": 53.9, "carbs": 300.5, "sodium": 1288},
+        {"kcal": 2050, "protein": 130, "fat": 58, "carbs": 250, "sodium": 2300},
+        {"total": 2204, "deficit": 26.1},
+        {"steps": 7146}, "达标", "4/5",
+        [{"key": "kcal", "label": "热量", "ok": True}, {"key": "protein", "label": "蛋白", "ok": True},
+         {"key": "fat", "label": "脂肪", "ok": True}, {"key": "carbs", "label": "碳水", "ok": False},
+         {"key": "sodium", "label": "钠", "ok": True}],
+    )
+    check(note4.startswith("4/5 达标(仅碳水未达)："), f"4/5 点名未达项：{note4[:16]}…")
+    check(format_spec.note_match(note4), "4/5 文案符合模板")
 
     # 缺体重
     day = json.loads((ROOT / "examples/day-sample.json").read_text(encoding="utf-8"))

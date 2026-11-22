@@ -122,7 +122,8 @@ skill-meal-guide/
 │   ├── 02-guide.md          膳食指南生成
 │   └── 03-daily.md          每日结算
 ├── adapters/                写入适配器（可插拔）
-├── scripts/                 参考实现
+├── rules/format.md          单元格样式 + P 列模板（唯一来源）
+├── scripts/                 参考实现（含 format_check.py 格式校验）
 ├── examples/                合成数据与完整示例
 │   ├── profile-sample.json  合成人设
 │   ├── food-db-sample.json  示例食品库

@@ -271,24 +271,49 @@ def build_record(
 
 
 def build_note(intake, targets, burn, exercise, status, score, checks=None) -> str:
-    if burn:
-        parts = [f"{score} {status}"]
-    else:
-        parts = ["体重未报，消耗未算", f"营养 {score}"]
-    for k, label in (("kcal", "热量"), ("protein", "蛋白"), ("fat", "脂肪"), ("carbs", "碳水")):
-        parts.append(f"{label}{intake[k]:.0f}")
-    if checks:
-        kcal = next((c for c in checks if c["key"] == "kcal"), None)
-        if kcal and kcal["dev"] is not None and kcal["dev"] < -0.10:
-            parts.append(f"热量偏少({kcal['dev']:+.0%})")
-    parts.append(f"钠{intake['sodium']:.0f}")
-    if burn:
-        parts.append(f"K={burn['total']}，缺口{burn['deficit']:.0f}")
+    """P 列评价文本。模板见 rules/format.md §2，改这里必须同步 format_spec.NOTE_TAIL_RE。"""
+    import format_spec as _fmt
+
+    seg = []
+    for k, label in (("kcal", "热量"), ("protein", "蛋白"),
+                     ("fat", "脂肪"), ("carbs", "碳水")):
+        v, t = float(intake[k]), float(targets[k])
+        seg.append(f"{label}{v:.1f}({(v - t) / t * 100:+.1f}%)")
+
+    na, tna = float(intake["sodium"]), float(targets["sodium"])
+    diff = _fmt.round_half_away(abs(tna - na))
+    seg.append(f"钠{na:.0f}({'剩' if na <= tna else '超'}{diff})")
+
+    label = status
+    try:
+        hits = int(str(score).split("/")[0])
+    except ValueError:
+        hits = 0
+    if checks and hits == 4 and "（" not in status:
+        failed = [c["label"] for c in checks if not c["ok"]]
+        if failed:
+            label = _fmt.judge_label(hits, failed)
+
+    head = f"{score} {label}：" + "、".join(seg) + "。"
+
+    if not burn:
+        return head + "体重未报，消耗未算。"
+
+    train = []
     if exercise.get("run_km"):
-        parts.append(f"跑{exercise['run_km']}km")
+        train.append(f"跑{float(exercise['run_km']):g}km")
     if exercise.get("strength_min"):
-        parts.append(f"力量{exercise['strength_min']}min")
-    return "；".join(parts) + "。"
+        train.append(f"力量{float(exercise['strength_min']):g}min")
+    if exercise.get("other_hours"):
+        train.append(f"其他{float(exercise['other_hours']):g}h")
+    tail_train = "，".join(train) if train else "无跑无练"
+
+    g = float(burn["deficit"])
+    gap = f"+{_fmt.round_half_away(g)}" if g >= 0 else f"-{_fmt.round_half_away(-g)}"
+    total = _fmt.round_half_away(float(burn["total"]))
+    steps = int(exercise.get("steps") or 0)
+
+    return head + f"{tail_train}，{steps}步；K={total}，缺口{gap}。"
 
 
 def render_six_rows(record: dict, targets: dict) -> str:

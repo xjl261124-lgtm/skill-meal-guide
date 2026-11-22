@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""按 rules/format.md 校验一个已写好的工作簿。
+
+    python scripts/format_check.py --workbook "C:\\Users\\me\\Desktop\\My-meal-guide.xlsx"
+    python scripts/format_check.py --workbook ... --rows 17-24
+
+只读，不改进程、不改文件。退出码 1 表示有不符合格式的行。
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import openpyxl
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import format_spec as fmt  # noqa: E402
+
+
+def parse_rows(spec: str | None, last: int) -> list[int]:
+    if not spec:
+        return list(range(3, last + 1))
+    out: list[int] = []
+    for part in spec.split(","):
+        part = part.strip()
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.extend(range(int(a), int(b) + 1))
+        elif part:
+            out.append(int(part))
+    return out
+
+
+def check_row(ws, r: int) -> list[str]:
+    bad: list[str] = []
+    date = ws.cell(row=r, column=1).value
+    if not date:
+        return bad
+
+    for col, (numfmt, bold) in fmt.COLUMN_STYLES.items():
+        cell = ws[f"{col}{r}"]
+        if str(cell.number_format) != numfmt:
+            bad.append(f"{col}{r} 格式 {cell.number_format!r} ≠ {numfmt!r}")
+        cell_bold = bool(cell.font and cell.font.bold)
+        if cell_bold != bold:
+            bad.append(f"{col}{r} 加粗 {cell_bold} ≠ {bold}")
+        if cell.font and cell.font.name and cell.font.name != fmt.FONT_NAME:
+            bad.append(f"{col}{r} 字体 {cell.font.name} ≠ {fmt.FONT_NAME}")
+
+    height = ws.row_dimensions[r].height
+    if height is None or abs(float(height) - fmt.ROW_HEIGHT) > 0.5:
+        bad.append(f"R{r} 行高 {height} ≠ {fmt.ROW_HEIGHT}")
+
+    status = str(ws[f"O{r}"].value or "")
+    if not any(status.startswith(s) for s in fmt.STATUS_VALUES):
+        bad.append(f"O{r} 判定 {status!r} 不在 {fmt.STATUS_VALUES}")
+
+    if r < fmt.TEMPLATE_FROM_ROW:
+        return bad
+
+    note = str(ws[f"P{r}"].value or "")
+    if not fmt.note_match(note):
+        bad.append(f"P{r} 不符合模板：{note[:40]}…")
+
+    return bad
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--workbook", required=True)
+    ap.add_argument("--rows", default=None, help="如 17-24,26；默认整张表")
+    args = ap.parse_args()
+
+    path = Path(args.workbook)
+    if not path.exists():
+        print(f"找不到工作簿：{path}")
+        return 2
+
+    wb = openpyxl.load_workbook(path, data_only=False)
+    ws = wb["每日总结"]
+    rows = parse_rows(args.rows, ws.max_row)
+
+    problems: list[tuple[int, str]] = []
+    for r in rows:
+        for msg in check_row(ws, r):
+            problems.append((r, msg))
+
+    checked = sum(1 for r in rows if ws.cell(row=r, column=1).value)
+    if not problems:
+        print(f"OK  {checked} 行全部符合 rules/format.md")
+        return 0
+
+    for r, msg in problems:
+        print(f"R{r}: {msg}")
+    print(f"\n{len(problems)} 处不符合（检查了 {checked} 行）")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

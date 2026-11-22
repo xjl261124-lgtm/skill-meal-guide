@@ -101,6 +101,37 @@ if ($payload.formulas) {
     }
 }
 
+# 列样式：唯一来源 rules/format.md §1，不要在这里临时改
+$ColStyle = @{
+    A = @{ fmt = '@';       bold = $true }
+    B = @{ fmt = '0.00';    bold = $false }
+    C = @{ fmt = '0.0';     bold = $false }
+    D = @{ fmt = '0.0';     bold = $false }
+    E = @{ fmt = '0.0';     bold = $false }
+    F = @{ fmt = '0.0';     bold = $false }
+    G = @{ fmt = '0';       bold = $false }
+    H = @{ fmt = '0';       bold = $false }
+    I = @{ fmt = '0';       bold = $false }
+    J = @{ fmt = '0';       bold = $false }
+    K = @{ fmt = '0';       bold = $false }
+    L = @{ fmt = 'General'; bold = $false }
+    M = @{ fmt = 'General'; bold = $false }
+    N = @{ fmt = '0';       bold = $false }
+    O = @{ fmt = 'General'; bold = $true }
+    P = @{ fmt = 'General'; bold = $false }
+}
+foreach ($col in $ColStyle.Keys) {
+    $c = $ws.Range("$col$target")
+    $c.NumberFormat = $ColStyle[$col].fmt
+    $c.Font.Name = '微软雅黑'
+    $c.Font.Size = 11
+    $c.Font.Bold = $ColStyle[$col].bold
+    $c.HorizontalAlignment = -4131
+    $c.VerticalAlignment = -4108
+}
+$ws.Range("P$target").WrapText = $true
+if (-not $payload.format -or -not $payload.format.rowHeight) { $ws.Rows($target).RowHeight = 120 }
+
 if ($payload.format) {
     $fmt = $payload.format
     if ($fmt.rowHeight) { $ws.Rows($target).RowHeight = [double]$fmt.rowHeight }
