@@ -1,4 +1,4 @@
-# 每日膳食结算 skill（meal-guide-skill）
+# 每日膳食结算 skill（skill-meal-guide）
 
 一套**平台无关**的膳食记录与减脂目标管理规范：把「今天吃了什么、体重多少、练了什么」结算成一行可追溯的数字，写进一张四表工作簿，并给出下一步建议。
 
@@ -32,7 +32,7 @@
 
 把仓库路径发给你的 AI 工具，说：
 
-> 读 `meal-guide-skill/SPEC.md`，按里面的流程帮我建表并开始记录。
+> 读 `skill-meal-guide/SPEC.md`，按里面的流程帮我建表并开始记录。
 
 **方式二：自己跑参考实现**
 
@@ -104,7 +104,7 @@ python adapters/tsv_stdout.py --payload out/row.json     # 只输出待粘贴的
 ## 目录结构
 
 ```text
-meal-guide-skill/
+skill-meal-guide/
 ├── SKILL.md                 给 AI 的入口（触发、路由、硬规则）
 ├── SPEC.md                  完整规范（任何工具照此实现）
 ├── schema/
