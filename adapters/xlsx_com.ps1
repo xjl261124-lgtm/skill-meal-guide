@@ -62,7 +62,15 @@ if ($wb -and $lockHeld) {
 }
 if (-not $wb) {
     if ($lockHeld -and (Test-Path $lock)) { Write-Fail 'locked' "文件被其他进程占用，无法写入" }
-    $wb = $xl.Workbooks.Open($path)
+    # 刚创建实例时 Open 偶发「不能取得类 Workbooks 的 Open 属性」：让 Excel 可见并重试
+    for ($i = 0; $i -lt 3; $i++) {
+        try { $wb = $xl.Workbooks.Open($path); break }
+        catch {
+            if ($i -eq 0) { try { $xl.Visible = $true } catch { } }
+            Start-Sleep -Milliseconds 800
+            if ($i -eq 2) { Write-Fail 'com_open_failed' ("打不开工作簿: " + $_.Exception.Message) }
+        }
+    }
 }
 
 $ws = $null
