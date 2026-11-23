@@ -1,4 +1,4 @@
-﻿# Excel COM 写入适配器（Windows）
+# Excel COM 写入适配器（Windows）
 # 用法: powershell -NoProfile -ExecutionPolicy Bypass -File xlsx_com.ps1 -PayloadPath row.json
 # 只改单元格；不杀 Excel、不删锁文件、不重建工作簿。
 
@@ -32,8 +32,10 @@ try {
 $path = $payload.workbook
 if (-not $path -or -not (Test-Path $path)) { Write-Fail 'not_found' "工作簿不存在: $path" }
 
+# 锁文件只在我们必须自己 Open 时才意味着真占用；
+# 用户正开着 Excel 是常态，此时通过活动实例写入并保存才是对的（见下方 GetActiveObject）。
 $lock = Join-Path (Split-Path $path) ('~$' + (Split-Path $path -Leaf))
-if (Test-Path $lock) { Write-Fail 'locked' "检测到锁文件，文件正被 Excel 占用" }
+$lockHeld = Test-Path $lock
 
 $sheetName = if ($payload.sheet) { $payload.sheet } else { '每日总结' }
 $mode = if ($payload.mode) { $payload.mode } else { 'append' }
@@ -52,7 +54,10 @@ try {
 
 $wb = $null
 foreach ($w in $xl.Workbooks) { if ($w.FullName -eq $path) { $wb = $w } }
-if (-not $wb) { $wb = $xl.Workbooks.Open($path) }
+if (-not $wb) {
+    if ($lockHeld) { Write-Fail 'locked' "检测到锁文件且当前 Excel 实例未打开该工作簿，文件被其他进程占用" }
+    $wb = $xl.Workbooks.Open($path)
+}
 
 $ws = $null
 foreach ($s in $wb.Worksheets) { if ($s.Name -eq $sheetName) { $ws = $s } }
@@ -122,7 +127,8 @@ $ColStyle = @{
 }
 foreach ($col in $ColStyle.Keys) {
     $c = $ws.Range("$col$target")
-    $c.NumberFormat = $ColStyle[$col].fmt
+    # 中文 Excel 不允许把 'General' 赋给 NumberFormat（抛「不能设置类 Range 的 NumberFormat 属性」）
+    if ($ColStyle[$col].fmt -ne 'General') { $c.NumberFormat = $ColStyle[$col].fmt }
     $c.Font.Name = '微软雅黑'
     $c.Font.Size = 11
     $c.Font.Bold = $ColStyle[$col].bold
