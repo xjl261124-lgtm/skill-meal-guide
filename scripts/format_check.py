@@ -48,6 +48,11 @@ def check_row(ws, r: int) -> list[str]:
             bad.append(f"{col}{r} 加粗 {cell_bold} ≠ {bold}")
         if cell.font and cell.font.name and cell.font.name != fmt.FONT_NAME:
             bad.append(f"{col}{r} 字体 {cell.font.name} ≠ {fmt.FONT_NAME}")
+        want_align = fmt.horizontal_align(col)
+        got_align = cell.alignment.horizontal
+        got_val = {"center": fmt.ALIGN_CENTER, "left": fmt.ALIGN_LEFT}.get(str(got_align), got_align)
+        if got_val != want_align:
+            bad.append(f"{col}{r} 水平对齐 {got_align} ≠ {want_align}")
 
     height = ws.row_dimensions[r].height
     if height is None or abs(float(height) - fmt.ROW_HEIGHT) > 0.5:

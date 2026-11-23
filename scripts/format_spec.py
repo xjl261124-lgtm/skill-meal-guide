@@ -11,7 +11,9 @@ import re
 FONT_NAME = "微软雅黑"
 FONT_SIZE = 11
 ROW_HEIGHT = 120
-ALIGN_CENTER = -4131
+# Excel 常量：xlCenter = -4108，xlLeft = -4131（别写反，写反就是左对齐）
+ALIGN_CENTER = -4108
+ALIGN_LEFT = -4131
 ALIGN_MIDDLE = -4108
 
 # 列 → (NumberFormat, 是否加粗)
@@ -35,6 +37,13 @@ COLUMN_STYLES: dict[str, tuple[str, bool]] = {
 }
 
 WRAP_COLUMNS = ("P",)
+
+# 水平对齐：数值列居中，日期/判定/评价左对齐（与历史行一致）
+CENTER_COLUMNS = tuple("BCDEFGHIJKLMN")
+LEFT_COLUMNS = ("A", "O", "P")
+
+def horizontal_align(col: str) -> int:
+    return ALIGN_CENTER if col in CENTER_COLUMNS else ALIGN_LEFT
 
 STATUS_VALUES = ("达标", "部分达标", "未达标", "数据不全")
 

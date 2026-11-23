@@ -137,7 +137,7 @@ def main() -> int:
         cell.alignment = Alignment(
             wrap_text=col in format_spec.WRAP_COLUMNS,
             vertical="center",
-            horizontal="left" if col == "P" else "center",
+            horizontal=("center" if format_spec.horizontal_align(col) == format_spec.ALIGN_CENTER else "left"),
         )
     ws.row_dimensions[row].height = format_spec.ROW_HEIGHT
 
@@ -145,8 +145,9 @@ def main() -> int:
     if fmt.get("rowHeight"):
         ws.row_dimensions[row].height = fmt["rowHeight"]
     for col in fmt.get("wrap", []):
-        ws[f"{col}{row}"].alignment = Alignment(wrap_text=True, vertical="center",
-                                                horizontal="left" if col == "P" else "center")
+        ws[f"{col}{row}"].alignment = Alignment(
+            wrap_text=True, vertical="center",
+            horizontal=("center" if format_spec.horizontal_align(col) == format_spec.ALIGN_CENTER else "left"))
     for col in fmt.get("bold", []):
         ws[f"{col}{row}"].font = Font(name="微软雅黑", size=11, bold=True)
     for col, code in (fmt.get("numberFormat") or {}).items():

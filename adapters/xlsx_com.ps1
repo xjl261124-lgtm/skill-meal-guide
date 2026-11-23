@@ -54,8 +54,14 @@ try {
 
 $wb = $null
 foreach ($w in $xl.Workbooks) { if ($w.FullName -eq $path) { $wb = $w } }
+if ($wb -and $lockHeld) {
+    # 工作簿正被打开：先保存，再关闭并重新打开，避免带着锁文件写入
+    $wb.Save()
+    $wb.Close($false)
+    $wb = $null
+}
 if (-not $wb) {
-    if ($lockHeld) { Write-Fail 'locked' "检测到锁文件且当前 Excel 实例未打开该工作簿，文件被其他进程占用" }
+    if ($lockHeld -and (Test-Path $lock)) { Write-Fail 'locked' "文件被其他进程占用，无法写入" }
     $wb = $xl.Workbooks.Open($path)
 }
 
@@ -132,7 +138,7 @@ foreach ($col in $ColStyle.Keys) {
     $c.Font.Name = '微软雅黑'
     $c.Font.Size = 11
     $c.Font.Bold = $ColStyle[$col].bold
-    $c.HorizontalAlignment = -4131
+    $c.HorizontalAlignment = $(if ('BCDEFGHIJKLMN'.Contains($col)) { -4108 } else { -4131 })
     $c.VerticalAlignment = -4108
 }
 $ws.Range("P$target").WrapText = $true
@@ -184,5 +190,8 @@ $out = [ordered]@{ ok = $true; adapter = 'com'; row = $target; mode = $actualMod
 if ($payload.checks) { $out['checks'] = $payload.checks }
 Write-Output ($out | ConvertTo-Json -Compress)
 
-if ($owned) { $wb.Close($true); $xl.Quit() }
+# 写完保存并关闭，用户重新打开就是最新内容
+$wb.Save()
+$wb.Close($true)
+if ($xl.Workbooks.Count -eq 0) { $xl.Quit() }
 exit 0
