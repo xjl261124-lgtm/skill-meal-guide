@@ -123,6 +123,7 @@ skill-meal-guide/
 │   └── 03-daily.md          每日结算
 ├── adapters/                写入适配器（可插拔）
 ├── docs/pitfalls.md         踩过的坑（现象/原因/处理/教训）
+├── rules/workflow.md        写入时机与回复形态
 ├── rules/format.md          单元格样式 + P 列模板（唯一来源）
 ├── scripts/                 参考实现（含 format_check.py 格式校验）
 ├── examples/                合成数据与完整示例
