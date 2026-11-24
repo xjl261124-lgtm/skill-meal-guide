@@ -122,6 +122,7 @@ skill-meal-guide/
 │   ├── 02-guide.md          膳食指南生成
 │   └── 03-daily.md          每日结算
 ├── adapters/                写入适配器（可插拔）
+├── docs/handover-daily.md   日常记录交接（每天怎么用这套代码）
 ├── docs/pitfalls.md         踩过的坑（现象/原因/处理/教训）
 ├── rules/workflow.md        写入时机与回复形态
 ├── rules/format.md          单元格样式 + P 列模板（唯一来源）
