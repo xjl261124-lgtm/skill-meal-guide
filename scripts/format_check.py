@@ -62,6 +62,14 @@ def check_row(ws, r: int) -> list[str]:
     if not any(status.startswith(s) for s in fmt.STATUS_VALUES):
         bad.append(f"O{r} 判定 {status!r} 不在 {fmt.STATUS_VALUES}")
 
+    # J/K 公式必须与 schema/workbook.md 一致；不一致时 Excel 只给个绿三角，没人会去看
+    exp_j = f'=IF(OR($A{r}="",$H{r}=""),"",H{r}+I{r})'
+    exp_k = f'=IF(OR($A{r}="",$J{r}=""),"",J{r}-C{r})'
+    for col, exp in (("J", exp_j), ("K", exp_k)):
+        got = str(ws[f"{col}{r}"].value or "")
+        if got != exp:
+            bad.append(f"{col}{r} 公式与 schema 不一致：{got}")
+
     if r < fmt.TEMPLATE_FROM_ROW:
         return bad
 

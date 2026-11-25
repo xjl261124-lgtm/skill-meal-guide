@@ -284,7 +284,9 @@ def build_note(intake, targets, burn, exercise, status, score, checks=None) -> s
     diff = _fmt.round_half_away(abs(tna - na))
     seg.append(f"钠{na:.0f}({'剩' if na <= tna else '超'}{diff})")
 
-    label = status
+    # P 列只放基础判定（rules/format.md §2）；「（热量偏少）」是 O 列的尾巴，
+    # 带进 P 会让 NOTE_TAIL_RE 判不合规（2026-11-24 首次触发）
+    label = status.replace("（热量偏少）", "")
     try:
         hits = int(str(score).split("/")[0])
     except ValueError:

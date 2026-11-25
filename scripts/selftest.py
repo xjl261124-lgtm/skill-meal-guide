@@ -115,6 +115,17 @@ def main() -> int:
     check(note4.startswith("4/5 达标(仅碳水未达)："), f"4/5 点名未达项：{note4[:16]}…")
     check(format_spec.note_match(note4), "4/5 文案符合模板")
 
+    # 热量偏少的日子：O 带尾巴，P 不带，且仍要过模板
+    note_low = calc.build_note(
+        {"kcal": 1751.7, "protein": 114.7, "fat": 44.1, "carbs": 221.5, "sodium": 1265.5},
+        {"kcal": 2050, "protein": 130, "fat": 58, "carbs": 250, "sodium": 2300},
+        {"total": 2520, "deficit": 768.3},
+        {"run_km": 5.31, "strength_min": 45, "steps": 10673},
+        "未达标（热量偏少）", "1/5",
+    )
+    check(note_low.startswith("1/5 未达标："), f"偏少时 P 不带尾巴：{note_low[:14]}…")
+    check(format_spec.note_match(note_low), "偏少文案仍符合 P 列模板")
+
     # 缺体重
     day = json.loads((ROOT / "examples/day-sample.json").read_text(encoding="utf-8"))
     day["weight"] = None
