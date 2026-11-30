@@ -22,6 +22,10 @@ class FoodAmbiguous(Exception):
     pass
 
 
+class FoodIncomplete(Exception):
+    pass
+
+
 @dataclass
 class Item:
     code: int | None
@@ -151,6 +155,10 @@ def calc_items(items: Iterable[Item], food_db: Iterable[dict]) -> dict[str, Any]
     detail = []
     for item in items:
         row = find_food(food_db, item)
+        if row.get("incomplete") or all(row.get(k) is None for k in total):
+            raise FoodIncomplete(
+                f"编号 {row.get('code')}「{row['name']}」营养值为空，不能当 0 算，请先补全营养表或改按菜品估算"
+            )
         factor = unit_factor(str(row["name"]), item.qty, item.unit)
         line = {"code": row.get("code"), "name": row["name"], "servings": round(factor, 3)}
         for k in total:
@@ -176,30 +184,74 @@ def exercise_kcal(
 ) -> float:
     kcal = run_km * weight_kg * 1.0
     kcal += (strength_min / 60.0) * 3.5 * weight_kg
-    if run_km <= 0 and steps and steps > 3000:
-        kcal += 30.0 * (steps - 3000) / 1000.0
+    if steps:
+        non_run_steps = max(0, int(steps) - round(run_km * 1100))
+        if non_run_steps > 3000:
+            kcal += 30.0 * (non_run_steps - 3000) / 1000.0
     if other_met and other_hours:
         kcal += other_met * weight_kg * other_hours * 0.9
     return round(kcal, 1)
 
 
+def resolve_daily_targets(base_targets: dict, burn: dict | None, exercise: dict | None) -> dict:
+    """按当日消耗 K 与出汗量计算动态目标；无体重或显式关闭 dynamic 时保持基准。"""
+    if not burn or base_targets.get("dynamic") is False:
+        return dict(base_targets)
+
+    dmin = base_targets.get("deficit_min")
+    dmax = base_targets.get("deficit_max")
+    if dmin is not None and dmax is not None:
+        target_def = (float(dmin) + float(dmax)) / 2.0
+    elif dmin is not None:
+        target_def = float(dmin)
+    else:
+        target_def = 400.0
+
+    base_kcal = float(base_targets["kcal"])
+    floor_kcal = max(1500.0, base_kcal - 100.0)
+    ceil_kcal = base_kcal + 750.0
+    dyn_kcal = round(min(max(float(burn["total"]) - target_def, floor_kcal), ceil_kcal))
+
+    base_p = float(base_targets["protein"])
+    base_f = float(base_targets["fat"])
+    dyn_carbs = round(max(0.0, (dyn_kcal - base_p * 4.0 - base_f * 9.0) / 4.0))
+
+    ex = exercise or {}
+    run_km = float(ex.get("run_km") or 0)
+    other_h = float(ex.get("other_hours") or 0)
+    extra_na = min(1200, round((run_km / 5.0 + other_h) * 400))
+    dyn_na = round(float(base_targets["sodium"]) + extra_na)
+
+    return {
+        **base_targets,
+        "kcal": dyn_kcal,
+        "protein": base_p,
+        "fat": base_f,
+        "carbs": dyn_carbs,
+        "sodium": dyn_na,
+    }
+
+
 def judge(intake: dict, targets: dict) -> tuple[str, str, list[dict]]:
-    keys = [("kcal", "热量"), ("protein", "蛋白"), ("fat", "脂肪"), ("carbs", "碳水")]
     hits, checks = 0, []
-    for k, label in keys:
+    for k, label in (("kcal", "热量"), ("protein", "蛋白"), ("fat", "脂肪"), ("carbs", "碳水")):
         t = float(targets[k])
-        dev = (float(intake[k]) - t) / t
-        ok = abs(dev) <= 0.10
-        if dev < -0.10:
-            kind = "low"
-        elif dev > 0.10:
-            kind = "high"
+        val = float(intake[k])
+        dev = (val - t) / t
+        if k == "protein":
+            if dev < -0.10:
+                ok, kind = False, "low"
+            elif val > max(t * 1.35, 170.0):
+                ok, kind = True, "high"
+            else:
+                ok, kind = True, "ok"
         else:
-            kind = "ok"
+            ok = abs(dev) <= 0.10
+            kind = "low" if dev < -0.10 else ("high" if dev > 0.10 else "ok")
         hits += ok
         checks.append({
             "key": k, "label": label,
-            "value": round(float(intake[k]), 1), "target": round(t, 1),
+            "value": round(val, 1), "target": round(t, 1),
             "dev": round(dev, 4), "ok": bool(ok), "kind": kind,
         })
 
@@ -218,6 +270,61 @@ def judge(intake: dict, targets: dict) -> tuple[str, str, list[dict]]:
     return status, f"{hits}/5", checks
 
 
+def _is_training_day(d: dict) -> bool:
+    return bool(
+        float(d.get("run_km") or 0) > 0
+        or str(d.get("strength") or "").strip() == "有"
+        or float(d.get("other_hours") or 0) > 0
+        or float(d.get("exercise_kcal") or 0) >= 150
+    )
+
+
+def check_fatigue(history: list[dict] | None, record: dict) -> list[str]:
+    """过劳熔断与低热量红黄灯检查。"""
+    warnings: list[str] = []
+    ex = record.get("exercise") or {}
+    burn = record.get("burn")
+    today = {
+        "date": record.get("date"),
+        "run_km": float(ex.get("run_km") or 0),
+        "strength": ex.get("strength") or "无",
+        "exercise_kcal": float(burn["exercise"]) if burn else 0.0,
+    }
+    days = list(history or []) + [today]
+
+    streak = 0
+    for d in reversed(days):
+        if _is_training_day(d):
+            streak += 1
+        else:
+            break
+    if streak >= 5:
+        warnings.append(
+            f"🔴 过劳红灯：已连续训练 {streak} 天无完全休息日，明天必须安排完全休息日，严禁加跑量！"
+        )
+
+    if burn and float(burn["deficit"]) > 750:
+        warnings.append(
+            f"🔴 缺口过大红灯：今日缺口 {int(round(burn['deficit']))} kcal（>750），"
+            "极易引发后续暴食反扑，建议练后补碳水或明早适当加餐。"
+        )
+
+    kcal_check = next((c for c in record.get("checks", []) if c["key"] == "kcal"), None)
+    if kcal_check and kcal_check["kind"] == "low":
+        warnings.append(
+            f"🟡 热量偏少提醒：低于今日动态目标（{kcal_check['target']:.0f} kcal），"
+            "连续两天偏少会掉肌肉并拉高饥饿素。"
+        )
+
+    run7 = sum(float(d.get("run_km") or 0) for d in days[-7:])
+    if run7 > 35.0:
+        warnings.append(
+            f"🟡 周跑量提醒：近 7 天累计跑 {run7:.1f}km（建议 20–25km），"
+            "注意下肢恢复，减脂期别拿跑量硬补缺口。"
+        )
+    return warnings
+
+
 def build_record(
     date: str,
     weight: float | None,
@@ -225,19 +332,20 @@ def build_record(
     exercise: dict,
     targets: dict,
     profile: dict,
+    ref_weight: float | None = None,
+    history: list[dict] | None = None,
 ) -> dict:
     intake = {k: round(sum(float(m.get(k, 0)) for m in meals.values()), 1)
               for k in ("kcal", "protein", "fat", "carbs", "sodium")}
 
-    status, score, checks = judge(intake, targets)
-
     burn = None
     if weight:
-        base = bmr(profile.get("sex", "male"), weight,
+        bmr_w = float(ref_weight) if ref_weight is not None else float(weight)
+        base = bmr(profile.get("sex", "male"), bmr_w,
                    float(profile["height_cm"]), int(profile["age"]))
         resting = round(base * 1.2)
         j = exercise_kcal(
-            weight,
+            float(weight),
             run_km=float(exercise.get("run_km", 0) or 0),
             strength_min=float(exercise.get("strength_min", 0) or 0),
             steps=exercise.get("steps"),
@@ -247,11 +355,17 @@ def build_record(
         total = round(resting + j)
         burn = {"bmr": base, "resting": resting, "exercise": round(j),
                 "total": total, "deficit": round(total - intake["kcal"], 1)}
-    else:
+
+    effective_targets = resolve_daily_targets(targets, burn, exercise)
+    status, score, checks = judge(intake, effective_targets)
+    if not weight:
         status = "数据不全"
 
-    note = build_note(intake, targets, burn, exercise, status, score, checks)
-    return {
+    note = build_note(
+        intake, effective_targets, burn, exercise, status, score, checks,
+        base_targets=targets,
+    )
+    record = {
         "date": date,
         "weight": weight,
         "intake": intake,
@@ -265,12 +379,28 @@ def build_record(
         "status": status,
         "score": score,
         "checks": checks,
+        "effective_targets": {
+            k: effective_targets[k]
+            for k in ("kcal", "protein", "fat", "carbs", "sodium", "deficit_min", "deficit_max")
+            if k in effective_targets
+        },
         "note": note,
         "meals": meals,
     }
+    record["warnings"] = check_fatigue(history, record)
+    return record
 
 
-def build_note(intake, targets, burn, exercise, status, score, checks=None) -> str:
+def build_note(
+    intake,
+    targets,
+    burn,
+    exercise,
+    status,
+    score,
+    checks=None,
+    base_targets: dict | None = None,
+) -> str:
     """P 列评价文本。模板见 rules/format.md §2，改这里必须同步 format_spec.NOTE_TAIL_RE。"""
     import format_spec as _fmt
 
@@ -307,7 +437,9 @@ def build_note(intake, targets, burn, exercise, status, score, checks=None) -> s
     if exercise.get("strength_min"):
         train.append(f"力量{float(exercise['strength_min']):g}min")
     if exercise.get("other_hours"):
-        train.append(f"其他{float(exercise['other_hours']):g}h")
+        # 允许指定项目名（羽毛球/游泳…），默认「其他」；见 rules/format.md §2
+        train.append(f"{exercise.get('other_label') or '其他'}"
+                     f"{float(exercise['other_hours']):g}h")
     tail_train = "，".join(train) if train else "无跑无练"
 
     g = float(burn["deficit"])
@@ -315,29 +447,52 @@ def build_note(intake, targets, burn, exercise, status, score, checks=None) -> s
     total = _fmt.round_half_away(float(burn["total"]))
     steps = int(exercise.get("steps") or 0)
 
-    return head + f"{tail_train}，{steps}步；K={total}，缺口{gap}。"
+    tail = head + f"{tail_train}，{steps}步；K={total}，缺口{gap}。"
+    if base_targets and (
+        round(float(targets["kcal"])) != round(float(base_targets["kcal"]))
+        or round(float(targets["sodium"])) != round(float(base_targets["sodium"]))
+    ):
+        tail += f"动态目标{float(targets['kcal']):.0f}kcal/碳水{float(targets['carbs']):.0f}g/钠≤{float(targets['sodium']):.0f}。"
+    return tail
 
 
 def render_six_rows(record: dict, targets: dict) -> str:
+    eff = record.get("effective_targets") or targets
     meals = record.get("meals") or {}
-    order = [("breakfast", "早"), ("lunch", "午"), ("dinner", "晚"), ("post_workout", "练后")]
     lines = ["| | 热量 | 蛋白 | 脂肪 | 碳水 | 钠 |", "|---|---|---|---|---|---|"]
-    for key, label in order:
-        m = meals.get(key) or {}
-        lines.append(f"| {label} | {m.get('kcal', 0):.0f} | {m.get('protein', 0):.1f} | "
-                     f"{m.get('fat', 0):.1f} | {m.get('carbs', 0):.1f} | {m.get('sodium', 0):.0f} |")
+
+    def _fmt_row(label: str, m: dict) -> str:
+        return (
+            f"| {label} | {m.get('kcal', 0):.0f} | {m.get('protein', 0):.1f} | "
+            f"{m.get('fat', 0):.1f} | {m.get('carbs', 0):.1f} | {m.get('sodium', 0):.0f} |"
+        )
+
+    for key, label in (("breakfast", "早"), ("lunch", "午"), ("dinner", "晚")):
+        lines.append(_fmt_row(label, meals.get(key) or {}))
+
+    eaten = {
+        k: sum(float((meals.get(m) or {}).get(k, 0)) for m in ("breakfast", "lunch", "dinner"))
+        for k in ("kcal", "protein", "fat", "carbs", "sodium")
+    }
+    lines.append(_fmt_row("已吃合计", eaten))
+    lines.append(_fmt_row("练后", meals.get("post_workout") or {}))
+
     i = record["intake"]
-    lines.append(f"| 合计 | {i['kcal']:.0f} | {i['protein']:.1f} | {i['fat']:.1f} | {i['carbs']:.1f} | {i['sodium']:.0f} |")
-    lines.append(f"| 目标 | {targets['kcal']:.0f} | {targets['protein']:.0f} | {targets['fat']:.0f} | "
-                 f"{targets['carbs']:.0f} | ≤{targets['sodium']:.0f} |")
-    lines.append(f"| 差 | {i['kcal']-targets['kcal']:+.0f} | {i['protein']-targets['protein']:+.1f} | "
-                 f"{i['fat']-targets['fat']:+.1f} | {i['carbs']-targets['carbs']:+.1f} | "
-                 f"{'剩' if i['sodium']<=targets['sodium'] else '超'} {abs(i['sodium']-targets['sodium']):.0f} |")
+    lines.append(_fmt_row("合计", i))
+    lines.append(
+        f"| 目标 | {eff['kcal']:.0f} | {eff['protein']:.0f} | {eff['fat']:.0f} | "
+        f"{eff['carbs']:.0f} | ≤{eff['sodium']:.0f} |"
+    )
+    lines.append(
+        f"| 差 | {i['kcal']-eff['kcal']:+.0f} | {i['protein']-eff['protein']:+.1f} | "
+        f"{i['fat']-eff['fat']:+.1f} | {i['carbs']-eff['carbs']:+.1f} | "
+        f"{'剩' if i['sodium']<=eff['sodium'] else '超'} {abs(i['sodium']-eff['sodium']):.0f} |"
+    )
     text = "\n".join(lines)
 
     if record.get("burn"):
         d = record["burn"]["deficit"]
-        lo, hi = targets.get("deficit_min"), targets.get("deficit_max")
+        lo, hi = eff.get("deficit_min"), eff.get("deficit_max")
         if lo is not None:
             if d < lo:
                 tag = "偏低"
@@ -349,6 +504,15 @@ def render_six_rows(record: dict, targets: dict) -> str:
             text += f"\n\n缺口 {d:.0f}（目标 {rng}，{tag}）"
         else:
             text += f"\n\n缺口 {d:.0f}"
+
+    if round(float(eff["kcal"])) != round(float(targets["kcal"])) or round(float(eff["sodium"])) != round(float(targets["sodium"])):
+        text += (
+            f"\n动态目标：热量 {eff['kcal']:.0f}（基准 {targets['kcal']:.0f}）"
+            f" / 碳水 {eff['carbs']:.0f}g / 钠 ≤{eff['sodium']:.0f}mg"
+        )
+
+    for w in record.get("warnings") or []:
+        text += f"\n{w}"
     return text
 
 
@@ -361,7 +525,7 @@ def to_payload(record: dict, workbook: str, sheet: str = "每日总结") -> dict
         "E": record["intake"]["fat"],
         "F": record["intake"]["carbs"],
         "G": record["intake"]["sodium"],
-        "L": record["exercise"]["run_km"],
+        "L": record["exercise"]["run_km"] or "无",
         "M": record["exercise"]["strength"],
         "N": record["exercise"]["steps"],
         "O": record["status"],

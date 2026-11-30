@@ -70,6 +70,11 @@ def check_row(ws, r: int) -> list[str]:
         if got != exp:
             bad.append(f"{col}{r} 公式与 schema 不一致：{got}")
 
+    # M 列只允许「有 / 无」——加了括号标注就是格式漂移（2026-11-26 发生过）
+    m_val = str(ws[f"M{r}"].value or "").strip()
+    if m_val not in ("", "有", "无"):
+        bad.append(f"M{r} 力量列只写「有/无」：{m_val!r}")
+
     if r < fmt.TEMPLATE_FROM_ROW:
         return bad
 

@@ -87,6 +87,25 @@
         "additionalProperties": false
       }
     },
+    "effective_targets": {
+      "type": "object",
+      "description": "当日动态计算后的五项目标与缺口区间",
+      "properties": {
+        "kcal": { "type": "number", "minimum": 0 },
+        "protein": { "type": "number", "minimum": 0 },
+        "fat": { "type": "number", "minimum": 0 },
+        "carbs": { "type": "number", "minimum": 0 },
+        "sodium": { "type": "number", "minimum": 0 },
+        "deficit_min": { "type": "number" },
+        "deficit_max": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "warnings": {
+      "type": "array",
+      "description": "过劳熔断与低热量红黄灯提醒",
+      "items": { "type": "string" }
+    },
     "meals": {
       "type": "object",
       "properties": {

@@ -27,16 +27,44 @@ def read_food_db(ws) -> list[dict]:
         name = ws.cell(row=r, column=2).value
         if not name:
             continue
+        vals = [ws.cell(row=r, column=c).value for c in range(3, 8)]
+        incomplete = all(v is None for v in vals)
         rows.append({
             "code": int(code) if isinstance(code, (int, float)) else code,
             "name": str(name).strip(),
-            "kcal": ws.cell(row=r, column=3).value or 0,
-            "protein": ws.cell(row=r, column=4).value or 0,
-            "fat": ws.cell(row=r, column=5).value or 0,
-            "carbs": ws.cell(row=r, column=6).value or 0,
-            "sodium": ws.cell(row=r, column=7).value or 0,
+            "kcal": vals[0] if vals[0] is not None else (None if incomplete else 0),
+            "protein": vals[1] if vals[1] is not None else (None if incomplete else 0),
+            "fat": vals[2] if vals[2] is not None else (None if incomplete else 0),
+            "carbs": vals[3] if vals[3] is not None else (None if incomplete else 0),
+            "sodium": vals[4] if vals[4] is not None else (None if incomplete else 0),
+            "incomplete": incomplete,
         })
     return rows
+
+
+def read_recent_history(ws, target_date: str, limit: int = 7) -> list[dict]:
+    items = []
+    tgt = str(target_date).strip()
+    for r in range(3, ws.max_row + 1):
+        d = ws.cell(row=r, column=1).value
+        if not d:
+            continue
+        ds = str(d).strip()
+        if ds >= tgt:
+            continue
+        w = ws.cell(row=r, column=2).value
+        ex_k = ws.cell(row=r, column=9).value
+        rkm = ws.cell(row=r, column=12).value
+        st = ws.cell(row=r, column=13).value
+        items.append({
+            "date": ds,
+            "weight": float(w) if isinstance(w, (int, float)) else None,
+            "run_km": float(rkm) if isinstance(rkm, (int, float)) else 0.0,
+            "strength": str(st or "无").strip(),
+            "exercise_kcal": float(ex_k) if isinstance(ex_k, (int, float)) else 0.0,
+        })
+    items.sort(key=lambda x: x["date"])
+    return items[-limit:]
 
 
 def read_targets(ws) -> dict:
@@ -143,14 +171,22 @@ def main() -> int:
     day = json.loads(Path(args.input).read_text(encoding="utf-8"))
     meals = meal_totals(day.get("meals") or {}, db)
     exercise = day.get("exercise") or {}
+    weight = day.get("weight")
+    history = read_recent_history(wb["每日总结"], day["date"], limit=7)
+    ref_weight = None
+    if weight:
+        recent_weights = [h["weight"] for h in history if h.get("weight")][-6:] + [float(weight)]
+        ref_weight = round(sum(recent_weights) / len(recent_weights), 2)
 
     record = calc.build_record(
         date=day["date"],
-        weight=day.get("weight"),
+        weight=weight,
         meals=meals,
         exercise=exercise,
         targets=targets,
         profile=profile,
+        ref_weight=ref_weight,
+        history=history,
     )
     payload = calc.to_payload(record, str(Path(args.workbook).resolve()))
     existing = find_existing_row(wb["每日总结"], day["date"])
