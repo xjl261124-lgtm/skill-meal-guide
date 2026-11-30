@@ -15,6 +15,7 @@ description: 每日膳食结算与减脂目标管理。用于创建四表膳食�
 2. `schema/workbook.md` — 四张表的结构与列名匹配
 3. `rules/nutrition.md` — 计算与判定
 4. `rules/food-db.md` — 食品库匹配（**只读**）
+5. `docs/handover-daily.md` — 个人作息习惯、桌面工作簿路径、当前周期状态与交接口径（每日结算必读）
 
 只做当前阶段需要的部分，不要一次把全部文档塞进上下文。
 
@@ -25,7 +26,7 @@ description: 每日膳食结算与减脂目标管理。用于创建四表膳食�
 | 「建表」「新建记录表」 | 0 建表 | 读 `modules/00-init.md`，问齐身体数据，跑 `scripts/build_workbook.py` |
 | 「定目标」「目标合理吗」「改目标」 | 1 目标规划 | 读 `modules/01-targets.md`，按公式算，给 2–3 个方案 |
 | 「生成膳食指南」「指南按我这版」 | 2 指南 | 读 `modules/02-guide.md`，用 `docs/guide-2025-2030.md` |
-| 「今天吃了…」「体重…」「晚上吃什么」 | 3 每日结算 | 读 `modules/03-daily.md`，先建议后写表 |
+| 「今天吃了…」「体重…」「晚上吃什么」 | 3 每日结算 | 读 `docs/handover-daily.md` + `modules/03-daily.md`，按 v2 动态口径结算并写表 |
 
 判断不了就问一句，不要猜。
 
