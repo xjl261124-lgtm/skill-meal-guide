@@ -303,7 +303,7 @@ def check_fatigue(history: list[dict] | None, record: dict) -> list[str]:
             f"🔴 过劳红灯：已连续训练 {streak} 天无完全休息日，明天必须安排完全休息日，严禁加跑量！"
         )
 
-    if burn and float(burn["deficit"]) > 750:
+    if burn and burn.get("deficit") is not None and float(burn["deficit"]) > 750:
         warnings.append(
             f"🔴 缺口过大红灯：今日缺口 {int(round(burn['deficit']))} kcal（>750），"
             "极易引发后续暴食反扑，建议练后补碳水或明早适当加餐。"
@@ -325,18 +325,28 @@ def check_fatigue(history: list[dict] | None, record: dict) -> list[str]:
     return warnings
 
 
+def _meals_empty(meals: dict[str, dict] | None) -> bool:
+    if not meals:
+        return True
+    keys = ("kcal", "protein", "fat", "carbs", "sodium")
+    return all(float((m or {}).get(k, 0) or 0) == 0 for m in meals.values() for k in keys)
+
+
 def build_record(
     date: str,
     weight: float | None,
-    meals: dict[str, dict],
+    meals: dict[str, dict] | None,
     exercise: dict,
     targets: dict,
     profile: dict,
     ref_weight: float | None = None,
     history: list[dict] | None = None,
 ) -> dict:
-    intake = {k: round(sum(float(m.get(k, 0)) for m in meals.values()), 1)
-              for k in ("kcal", "protein", "fat", "carbs", "sodium")}
+    intake_missing = _meals_empty(meals)
+    intake = None if intake_missing else {
+        k: round(sum(float(m.get(k, 0)) for m in meals.values()), 1)
+        for k in ("kcal", "protein", "fat", "carbs", "sodium")
+    }
 
     burn = None
     if weight:
@@ -353,13 +363,17 @@ def build_record(
             other_hours=float(exercise.get("other_hours", 0) or 0),
         )
         total = round(resting + j)
+        deficit = None if intake is None else round(total - intake["kcal"], 1)
         burn = {"bmr": base, "resting": resting, "exercise": round(j),
-                "total": total, "deficit": round(total - intake["kcal"], 1)}
+                "total": total, "deficit": deficit}
 
     effective_targets = resolve_daily_targets(targets, burn, exercise)
-    status, score, checks = judge(intake, effective_targets)
-    if not weight:
-        status = "数据不全"
+    if intake is None:
+        status, score, checks = "数据不全", None, []
+    else:
+        status, score, checks = judge(intake, effective_targets)
+        if not weight:
+            status = "数据不全"
 
     note = build_note(
         intake, effective_targets, burn, exercise, status, score, checks,
@@ -385,7 +399,7 @@ def build_record(
             if k in effective_targets
         },
         "note": note,
-        "meals": meals,
+        "meals": meals or {},
     }
     record["warnings"] = check_fatigue(history, record)
     return record
@@ -403,6 +417,25 @@ def build_note(
 ) -> str:
     """P 列评价文本。模板见 rules/format.md §2，改这里必须同步 format_spec.NOTE_TAIL_RE。"""
     import format_spec as _fmt
+
+    train = []
+    if exercise.get("run_km"):
+        train.append(f"跑{float(exercise['run_km']):g}km")
+    if exercise.get("strength_min"):
+        train.append(f"力量{float(exercise['strength_min']):g}min")
+    if exercise.get("other_hours"):
+        # 允许指定项目名（羽毛球/游泳…），默认「其他」；见 rules/format.md §2
+        train.append(f"{exercise.get('other_label') or '其他'}"
+                     f"{float(exercise['other_hours']):g}h")
+    tail_train = "，".join(train) if train else "无跑无练"
+    steps = int(exercise.get("steps") or 0)
+
+    if intake is None:
+        head = "饮食未记（仅记体重与运动）："
+        if not burn:
+            return head + "体重未报，消耗未算。"
+        total = _fmt.round_half_away(float(burn["total"]))
+        return head + f"{tail_train}，{steps}步；K={total}。仅跟踪体重与运动趋势。"
 
     seg = []
     for k, label in (("kcal", "热量"), ("protein", "蛋白"),
@@ -431,21 +464,9 @@ def build_note(
     if not burn:
         return head + "体重未报，消耗未算。"
 
-    train = []
-    if exercise.get("run_km"):
-        train.append(f"跑{float(exercise['run_km']):g}km")
-    if exercise.get("strength_min"):
-        train.append(f"力量{float(exercise['strength_min']):g}min")
-    if exercise.get("other_hours"):
-        # 允许指定项目名（羽毛球/游泳…），默认「其他」；见 rules/format.md §2
-        train.append(f"{exercise.get('other_label') or '其他'}"
-                     f"{float(exercise['other_hours']):g}h")
-    tail_train = "，".join(train) if train else "无跑无练"
-
     g = float(burn["deficit"])
     gap = f"+{_fmt.round_half_away(g)}" if g >= 0 else f"-{_fmt.round_half_away(-g)}"
     total = _fmt.round_half_away(float(burn["total"]))
-    steps = int(exercise.get("steps") or 0)
 
     tail = head + f"{tail_train}，{steps}步；K={total}，缺口{gap}。"
     if base_targets and (
@@ -457,6 +478,20 @@ def build_note(
 
 
 def render_six_rows(record: dict, targets: dict) -> str:
+    if record.get("intake") is None:
+        lines = ["【只记体重/运动模式（饮食未记，C–G 留空）】"]
+        w_str = f"{record['weight']:.2f} kg" if record.get("weight") else "未报"
+        if record.get("burn"):
+            b = record["burn"]
+            lines.append(
+                f"体重：{w_str}｜静息：{b['resting']}｜运动：{b['exercise']}｜总消耗 K：{b['total']}"
+            )
+        else:
+            lines.append(f"体重：{w_str}｜消耗未算")
+        for w in record.get("warnings") or []:
+            lines.append(w)
+        return "\n".join(lines)
+
     eff = record.get("effective_targets") or targets
     meals = record.get("meals") or {}
     lines = ["| | 热量 | 蛋白 | 脂肪 | 碳水 | 钠 |", "|---|---|---|---|---|---|"]
@@ -517,14 +552,15 @@ def render_six_rows(record: dict, targets: dict) -> str:
 
 
 def to_payload(record: dict, workbook: str, sheet: str = "每日总结") -> dict:
+    intake = record.get("intake") or {}
     cells = {
         "A": record["date"],
         "B": record["weight"],
-        "C": record["intake"]["kcal"],
-        "D": record["intake"]["protein"],
-        "E": record["intake"]["fat"],
-        "F": record["intake"]["carbs"],
-        "G": record["intake"]["sodium"],
+        "C": intake.get("kcal"),
+        "D": intake.get("protein"),
+        "E": intake.get("fat"),
+        "F": intake.get("carbs"),
+        "G": intake.get("sodium"),
         "L": record["exercise"]["run_km"] or "无",
         "M": record["exercise"]["strength"],
         "N": record["exercise"]["steps"],

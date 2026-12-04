@@ -18,7 +18,7 @@
       "description": "kg；缺失为 null，对应 H/I/J/K 留空"
     },
     "intake": {
-      "type": "object",
+      "type": ["object", "null"],
       "required": ["kcal", "protein", "fat", "carbs", "sodium"],
       "properties": {
         "kcal": { "type": "number", "minimum": 0 },
@@ -27,7 +27,8 @@
         "carbs": { "type": "number", "minimum": 0 },
         "sodium": { "type": "number", "minimum": 0 }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "只记体重/饮食未记时为 null，对应 C–G 留空"
     },
     "burn": {
       "type": ["object", "null"],
@@ -37,7 +38,7 @@
         "resting": { "type": "number", "minimum": 0 },
         "exercise": { "type": "number", "minimum": 0 },
         "total": { "type": "number", "minimum": 0 },
-        "deficit": { "type": "number" }
+        "deficit": { "type": ["number", "null"] }
       },
       "additionalProperties": false,
       "description": "体重缺失时为 null"

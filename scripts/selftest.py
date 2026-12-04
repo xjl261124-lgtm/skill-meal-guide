@@ -166,6 +166,17 @@ def main() -> int:
     md_out = calc.render_six_rows(rec_over, u_targets)
     check("| 已吃合计 |" in md_out, "输出表固定包含「已吃合计」行")
 
+    # 10) 只记体重/运动模式（居家/聚餐饮食未记）
+    wo = calc.build_record("2026.12.04", 67.2, {}, {"run_km": 5.0, "strength": "无", "steps": 9000},
+                           u_targets, u_prof)
+    wo_payload = calc.to_payload(wo, str(book))
+    check(wo["intake"] is None and wo["status"] == "数据不全", "饮食未记时 status=数据不全")
+    check(all(col not in wo_payload["cells"] for col in ("C", "D", "E", "F", "G")), "饮食未记时 C–G 留空不填 0")
+    check(wo["burn"] is not None and wo["burn"]["deficit"] is None, "饮食未记时照算消耗、缺口为 null")
+    check(format_spec.note_match(wo["note"]), f"饮食未记 P 列符合模板：{wo['note'][:24]}…")
+    check(not any("热量偏少" in w or "缺口过大" in w for w in wo["warnings"]), "饮食未记不误触发低热量/缺口红灯")
+    check("饮食未记" in calc.render_six_rows(wo, u_targets), "饮食未记 render 输出简洁摘要")
+
     # P 列模板（rules/format.md §2）
     note = calc.build_note(
         {"kcal": 2204.9, "protein": 112.8, "fat": 56.8, "carbs": 308.8, "sodium": 1473},
